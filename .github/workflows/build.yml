@@ -1,0 +1,49 @@
+name: WISE FX macOS
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (Universal: Apple Silicon + Intel)
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Build app, VST3 and AU
+        run: cmake --build build --config Release --target WiseFX WiseFXPlugin_VST3 WiseFXPlugin_AU --parallel 4
+
+      - name: Package DMG
+        run: |
+          mkdir -p dist
+          cp -R "build/WiseFX_artefacts/Release/WISE FX.app" dist/
+          mkdir -p "dist/Plugins"
+          cp -R "build/WiseFXPlugin_artefacts/Release/VST3/WISE FX.vst3" dist/Plugins/
+          cp -R "build/WiseFXPlugin_artefacts/Release/AU/WISE FX.component" dist/Plugins/
+          codesign --force --deep -s - "dist/WISE FX.app"
+          codesign --force --deep -s - "dist/Plugins/WISE FX.vst3"
+          codesign --force --deep -s - "dist/Plugins/WISE FX.component"
+          ln -s /Applications dist/Programme
+          cat > "dist/Installation.txt" <<'TXT'
+          WISE FX fuer den Mac (Apple Silicon und Intel)
+
+          PROGRAMM: "WISE FX.app" auf "Programme" ziehen.
+          Erster Start: Wenn macOS warnt, Systemeinstellungen > Datenschutz & Sicherheit,
+          unten bei WISE FX auf "Dennoch oeffnen" klicken.
+          Falls macOS meldet, die App sei beschaedigt: Terminal oeffnen und eingeben
+            xattr -cr "/Applications/WISE FX.app"
+
+          PLUGINS (Ordner Plugins):
+            WISE FX.component  ->  ~/Library/Audio/Plug-Ins/Components   (Audio Unit: Logic, GarageBand, Ableton)
+            WISE FX.vst3       ->  ~/Library/Audio/Plug-Ins/VST3
+          (Im Finder: Gehe zu > Gehe zum Ordner..., Pfad einfuegen.) Danach die DAW neu starten.
+          TXT
+          hdiutil create -volname "WISE FX" -srcfolder dist -ov -format UDZO "WISE-FX-macOS.dmg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WISE-FX-macOS
+          path: WISE-FX-macOS.dmg
